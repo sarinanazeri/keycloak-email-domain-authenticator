@@ -1,0 +1,21 @@
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    container_name: keycloak-custom
+    command: start-dev
+
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD}
+
+    ports:
+      - "8080:8080"
+
+    volumes:
+      - ./target/keycloak-custom-authenticator.jar:/opt/keycloak/providers/keycloak-custom-authenticator.jar
+      - ./themes:/opt/keycloak/themes
+      - keycloak_data:/opt/keycloak/data
+
+volumes:
+  keycloak_data:
