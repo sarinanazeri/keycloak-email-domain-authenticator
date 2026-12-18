@@ -1,4 +1,3 @@
-
 package com.example.keycloak.authenticator;
 
 import jakarta.ws.rs.core.Response;
