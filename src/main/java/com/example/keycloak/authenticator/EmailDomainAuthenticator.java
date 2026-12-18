@@ -11,45 +11,101 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 
 import java.util.Locale;
+import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class EmailDomainAuthenticator implements Authenticator {
 
-    private static final String BLOCKED_DOMAIN = "block.com";
+    private static final Logger LOG =
+            Logger.getLogger(EmailDomainAuthenticator.class.getName());
 
     @Override
     public void authenticate(AuthenticationFlowContext context) {
 
-        UserModel user = context.getUser();
+        try {
+            UserModel user = context.getUser();
 
-        if (user == null) {
-            context.failure(AuthenticationFlowError.INVALID_USER);
-            return;
-        }
+            if (user == null) {
+                context.failure(AuthenticationFlowError.INVALID_USER);
+                return;
+            }
 
-        String email = user.getEmail();
+            String email = user.getEmail();
 
-        if (email == null || email.isBlank()) {
-            context.failure(AuthenticationFlowError.INVALID_USER);
-            return;
-        }
+            if (email == null || email.isBlank()) {
+                context.failure(AuthenticationFlowError.INVALID_USER);
+                return;
+            }
 
-        email = email.trim().toLowerCase(Locale.ROOT);
+            String blockedDomain = getBlockedDomain(context);
 
-        if (email.endsWith("@" + BLOCKED_DOMAIN)) {
+            if (blockedDomain == null || blockedDomain.isBlank()) {
+                LOG.severe("Blocked email domain is missing from authenticator configuration.");
+                context.failure(AuthenticationFlowError.INTERNAL_ERROR);
+                return;
+            }
 
-            Response challenge = context.form()
-                    .setError("emailDomainBlocked")
-                    .createErrorPage(Response.Status.FORBIDDEN);
+            blockedDomain = blockedDomain.trim().toLowerCase(Locale.ROOT);
+            email = email.trim().toLowerCase(Locale.ROOT);
 
-            context.failureChallenge(
-                    AuthenticationFlowError.INVALID_USER,
-                    challenge
+            if (!isValidDomain(blockedDomain)) {
+                LOG.severe("Invalid blocked email domain configuration.");
+                context.failure(AuthenticationFlowError.INTERNAL_ERROR);
+                return;
+            }
+
+            if (email.endsWith("@" + blockedDomain)) {
+
+                Response challenge = context.form()
+                        .setError("emailDomainBlocked")
+                        .createErrorPage(Response.Status.FORBIDDEN);
+
+                context.failureChallenge(
+                        AuthenticationFlowError.INVALID_USER,
+                        challenge
+                );
+
+                return;
+            }
+
+            context.success();
+
+        } catch (Exception e) {
+
+            LOG.log(
+                    Level.SEVERE,
+                    "Unexpected error in Email Domain Authenticator.",
+                    e
             );
 
-            return;
+            context.failure(AuthenticationFlowError.INTERNAL_ERROR);
+        }
+    }
+
+    private String getBlockedDomain(AuthenticationFlowContext context) {
+
+        if (context.getAuthenticatorConfig() == null) {
+            return null;
         }
 
-        context.success();
+        Map<String, String> config =
+                context.getAuthenticatorConfig().getConfig();
+
+        if (config == null) {
+            return null;
+        }
+
+        return config.get(
+                EmailDomainAuthenticatorFactory.BLOCKED_DOMAIN
+        );
+    }
+
+    private boolean isValidDomain(String domain) {
+
+        return domain.matches(
+                "^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+$"
+        );
     }
 
     @Override

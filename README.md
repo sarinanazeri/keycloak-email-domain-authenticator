@@ -2,12 +2,14 @@
 
 A custom Keycloak Authenticator Provider developed with Java and Maven.
 
-This provider blocks users from logging in when their email address belongs to the `block.com` domain. Users with other email domains can log in normally.
+This provider blocks users from logging in when their email address belongs to a configurable email domain. The blocked domain can be changed directly from the Keycloak Admin Console without modifying the Java code or rebuilding the JAR.
 
 ## Features
 
 - Custom Keycloak Authenticator Provider.
-- Blocks login attempts from the `block.com` email domain.
+- Dynamically configurable blocked email domain.
+- Configure the blocked domain through the Keycloak Admin Console.
+- Default blocked domain: `block.com`.
 - Allows users with other email domains.
 - Displays a custom Persian error message for blocked users.
 - Integrates with Keycloak Browser Authentication Flow.
@@ -64,12 +66,6 @@ Create a `.env` file in the project root directory.
 
 You can copy the example file:
 
-```bash
-cp .env.example .env
-```
-
-On Windows PowerShell, you can also use:
-
 ```powershell
 Copy-Item .env.example .env
 ```
@@ -99,7 +95,7 @@ target/keycloak-custom-authenticator.jar
 
 ## Run Keycloak
 
-After building the provider, start Keycloak using Docker Compose:
+Start Keycloak using Docker Compose:
 
 ```bash
 docker compose up -d
@@ -107,9 +103,7 @@ docker compose up -d
 
 Keycloak will be available at:
 
-```text
 http://localhost:8080
-```
 
 The provider JAR and custom theme are mounted into the Keycloak container through Docker Compose.
 
@@ -119,7 +113,7 @@ To view Keycloak logs:
 docker compose logs -f keycloak
 ```
 
-To restart Keycloak after rebuilding the provider:
+To restart Keycloak:
 
 ```bash
 docker compose restart
@@ -153,12 +147,12 @@ test-realm
 
 ### 4. Create Test Users
 
-Create the following two users in `test-realm`:
+Create the following users in `test-realm`:
 
-| Username | Email | Expected Result |
-|---|---|---|
-| testuser | testuser@gmail.com | Login allowed |
-| blockeduser | blockeduser@block.com | Login blocked |
+| Username | Email |
+|---|---|
+| testuser | testuser@gmail.com |
+| blockeduser | blockeduser@block.com |
 
 Enable both users and set a non-temporary password for each account.
 
@@ -176,15 +170,45 @@ browser-with-email-domain-check
 5. Set its requirement to `Required`.
 6. Use **Action → Bind flow** to bind the custom flow as the realm's Browser flow.
 
+### 6. Configure the Blocked Email Domain
+
+1. Open **Authentication → Flows**.
+2. Open `browser-with-email-domain-check`.
+3. Find the `Email Domain Blocker` execution.
+4. Click its configuration (gear) icon.
+5. Enter an Alias, for example:
+
+```text
+block-domain-check
+```
+
+6. Set **Blocked Email Domain** to the desired domain.
+
+Example:
+
+```text
+block.com
+```
+
+7. Save the configuration.
+
+The default blocked domain is `block.com`.
+
+The administrator can change this value at any time from the Keycloak Admin Console without modifying the Java code or rebuilding the provider JAR.
+
 ## Testing
 
 Open the following URL:
 
-```text
 http://localhost:8080/realms/test-realm/account
-```
 
-### Test 1: Allowed User
+### Test 1: Blocked Domain
+
+Set the **Blocked Email Domain** configuration to:
+
+```text
+gmail.com
+```
 
 Log in using:
 
@@ -193,9 +217,15 @@ Username: testuser
 Email: testuser@gmail.com
 ```
 
-Expected result: Login succeeds.
+Expected result: Login is rejected and the custom Persian error message is displayed.
 
-### Test 2: Blocked User
+### Test 2: Allowed Domain
+
+Keep the blocked domain set to:
+
+```text
+gmail.com
+```
 
 Log in using:
 
@@ -204,11 +234,24 @@ Username: blockeduser
 Email: blockeduser@block.com
 ```
 
-Expected result: Login is rejected and the custom Persian error message is displayed:
+Expected result: Login succeeds.
+
+### Test 3: Change the Configuration
+
+Change the blocked domain back to:
 
 ```text
-ورود با ایمیل این دامنه مجاز نیست.
+block.com
 ```
+
+Save the configuration and test both users again.
+
+Expected results:
+
+- `testuser@gmail.com`: Login allowed.
+- `blockeduser@block.com`: Login blocked.
+
+These tests demonstrate that the blocked domain is dynamically configurable through the Keycloak Admin Console.
 
 ## Custom Error Message
 
@@ -224,12 +267,14 @@ The message key used by the authenticator is:
 emailDomainBlocked=ورود با ایمیل این دامنه مجاز نیست.
 ```
 
-## Notes
+## Technical Notes
 
-- The blocked email domain is currently hardcoded as `block.com`.
-- The custom authenticator is registered through the Java Service Provider Interface (SPI).
+- The blocked email domain is configurable through `ProviderConfigProperty`.
+- The default domain is `block.com`.
+- The authenticator reads its configuration through `AuthenticationFlowContext`.
+- The provider is registered through the Java Service Provider Interface (SPI).
 - The provider JAR is built with Maven and mounted into the Keycloak container.
-- The Keycloak data volume is persisted through Docker Compose.
+- Keycloak data is persisted through a Docker Compose named volume.
 
 ## License
 
